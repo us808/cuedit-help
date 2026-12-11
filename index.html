@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>CuEdit ヘルプ</title>
+<style>
+/* 色・大きさは CuEdit のヘルプの画面（src/components/HelpDialog.css と design.css）に合わせる */
+:root{--bg:#fdfdfd;--sunk:#f4f4f4;--line:#efefef;--line-strong:#d3d2d7;--fg:#191919;--muted:#adadb6;--desc:#97969d;--focus:#7d7d85;
+  --font:"IBM Plex Sans","Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#131313;--sunk:#2c2c30;--line:#2c2c30;--line-strong:#626269;--fg:#fafafa;--muted:#97969d;--desc:#97969d;--focus:#c9c8cc}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px}
+header{display:flex;align-items:center;flex:none;padding:16px;border-bottom:1px solid var(--line)}
+/* 検索欄の左端を、左の分類と本文の境目の線（左から200px）に合わせる */
+h1{flex:0 0 184px;margin:0;font-size:13px;font-weight:400;line-height:20px}
+.search{display:flex;align-items:center;gap:4px;width:240px;min-width:0;height:24px;padding:0 4px;border:1px solid var(--line-strong);border-radius:4px;color:var(--muted)}
+.search:focus-within{background:var(--sunk)}
+.search svg{flex:none}
+.search input{flex:1;min-width:0;height:100%;padding:0;border:0;background:transparent;color:var(--fg);font:inherit;font-size:12px;outline:none}
+.search input::placeholder{color:var(--line-strong)}
+.search input::-webkit-search-cancel-button{display:none}
+.clear{display:grid;place-items:center;flex:none;width:20px;height:20px;margin:-2px;padding:0;border:0;border-radius:2px;background:none;color:var(--muted);cursor:pointer}
+.clear:hover{background:var(--sunk)}
+.clear[hidden]{display:none}
+.layout{display:grid;grid-template-columns:200px minmax(0,1fr);flex:1;min-height:0}
+nav{display:flex;flex-direction:column;gap:4px;overflow:auto;padding:4px;border-right:1px solid var(--line)}
+nav button{flex:none;padding:8px;border:0;border-radius:4px;text-align:left;background:transparent;color:var(--fg);font:inherit;font-size:13px;line-height:20px;overflow-wrap:anywhere;cursor:pointer}
+nav button:hover{background:var(--sunk)}
+nav button[aria-pressed="true"]{background:var(--line)}
+nav button:focus-visible,main:focus-visible,.clear:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+main{min-width:0;overflow:auto;padding:32px;overflow-wrap:anywhere;scrollbar-gutter:stable}
+.inner{max-width:720px}
+section+section{margin-top:32px}
+h2{margin:0 0 24px;font-size:20px;font-weight:700;line-height:1.75;letter-spacing:.02em}
+article+article{margin-top:24px}
+h3{margin:0 0 8px;font-size:16px;font-weight:700;line-height:1.75;letter-spacing:.02em}
+article p{margin:0;font-size:14px;line-height:1.75;letter-spacing:.02em;white-space:pre-wrap}
+.note{margin:0 0 20px;color:var(--desc);font-size:13px;line-height:1.7}
+@media(max-width:640px){
+  header{flex-wrap:wrap;gap:12px}
+  h1{flex:none}
+  .search{flex:1}
+  .layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  nav{flex-direction:row;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}
+  nav button{white-space:nowrap}
+  main{padding:16px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>CuEdit ヘルプ</h1>
+  <label class="search">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21L16.65 16.65"/></svg>
+    <input id="q" type="search" aria-label="ヘルプを検索" placeholder="ヘルプを検索" autocomplete="off" autofocus>
+    <button type="button" class="clear" id="clear" aria-label="検索をクリア" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+  </label>
+</header>
+<div class="layout">
+  <nav id="nav" aria-label="ヘルプの分類"></nav>
+  <main id="content" tabindex="0" aria-label="ヘルプの本文"><div class="inner" id="inner"></div></main>
+</div>
+<script>
+// 本文は v1/help.json（アプリ同梱のヘルプと同じもの）。検索と表示の決まりはアプリの src/lib/helpContent.ts と同じにする。
+// ?v=アプリのバージョン があれば、minAppVersion がそれより新しい項目を出さない。
+(() => {
+  const appVersion = new URLSearchParams(location.search).get("v");
+  const $ = id => document.getElementById(id);
+  const q = $("q"), clear = $("clear"), nav = $("nav"), content = $("content"), inner = $("inner");
+  const el = (tag, text, attrs = {}) => { const node = document.createElement(tag); if (text != null) node.textContent = text; for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v); return node; };
+  const compareVersions = (a, b) => {
+    const x = a.split(".").map(Number), y = b.split(".").map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return d; }
+    return 0;
+  };
+  const visible = article => !article.minAppVersion || !appVersion || !/^\d+(\.\d+)*$/.test(appVersion) || compareVersions(article.minAppVersion, appVersion) <= 0;
+  const normalize = text => text.normalize("NFKC").toLocaleLowerCase("ja");
+  // 全角・半角と英字の大文字・小文字をそろえ、空白で区切った語をすべて含む項目を探す
+  const find = (articles, query, category) => {
+    const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
+    return articles.filter(a => (!category || a.category === category) && terms.every(t => normalize(`${a.category}\n${a.title}\n${a.body}`).includes(t)));
+  };
+
+  let all = [], categories = [], category = null;
+  const render = () => {
+    const query = q.value;
+    clear.hidden = !query;
+    nav.replaceChildren(...[null, ...categories].map(name => {
+      const button = el("button", name ?? "すべて", { type: "button", "aria-pressed": String(category === name) });
+      button.addEventListener("click", () => { category = name; content.scrollTop = 0; render(); });
+      return button;
+    }));
+    const articles = find(all, query, category);
+    const nodes = [];
+    if (query.trim()) nodes.push(el("p", `検索結果：${articles.length}件`, { class: "note", role: "status" }));
+    const groups = categories.map(name => [name, articles.filter(a => a.category === name)]).filter(([, list]) => list.length);
+    if (!groups.length) nodes.push(el("p", "一致するヘルプはありません。", { class: "note" }));
+    for (const [name, list] of groups) {
+      const section = el("section", null, { "aria-label": name });
+      section.append(el("h2", name));
+      for (const a of list) {
+        const article = el("article", null, { "aria-labelledby": a.id });
+        article.append(el("h3", a.title, { id: a.id }), el("p", a.body));
+        section.append(article);
+      }
+      nodes.push(section);
+    }
+    inner.replaceChildren(...nodes);
+  };
+  q.addEventListener("input", () => { category = null; content.scrollTop = 0; render(); });
+  clear.addEventListener("click", () => { q.value = ""; content.scrollTop = 0; render(); q.focus(); });
+
+  fetch("v1/help.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(help => {
+    all = help.articles.filter(visible);
+    categories = [...new Set(all.map(a => a.category))];
+    // #help-12 のように項目を指したときは、全分類を出してその項目まで送る
+    const target = location.hash && all.find(a => a.id === decodeURIComponent(location.hash.slice(1)));
+    category = target ? null : categories[0] ?? null;
+    render();
+    if (target) document.getElementById(target.id)?.scrollIntoView();
+  }).catch(() => { inner.replaceChildren(el("p", "ヘルプを読み込めませんでした。", { class: "note" })); });
+})();
+</script>
+</body>
+</html>
